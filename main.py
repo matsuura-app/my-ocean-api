@@ -224,8 +224,9 @@ def fetch_umishiru_hour(
             p.get("currentDirection", 0.0) or 0.0
         )
 
-        return {
+                return {
             "time": hour_offset,
+            "estimated_time": target.isoformat(),
             "speed": speed,
             "direction": direction
         }
