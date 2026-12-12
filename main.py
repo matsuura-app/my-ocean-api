@@ -642,16 +642,6 @@ def startup():
         daemon=True
     ).start()
 
-    threading.Thread(
-        target=run_initial_hycom_batch,
-        daemon=True
-    ).start()
-
-    threading.Thread(
-        target=build_daily_umishiru,
-        daemon=True
-    ).start()
-
     print(
         "Startup complete",
         flush=True
