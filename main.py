@@ -650,8 +650,9 @@ def startup():
     threading.Thread(
         target=build_daily_umishiru,
         daemon=True
-    ).start(
-    print()
+    ).start()
+
+    print(
         "Startup complete",
         flush=True
     )
