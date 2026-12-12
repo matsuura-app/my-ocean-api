@@ -117,43 +117,115 @@ def get_from_hycom(lat, lon):
 # =========================================================
 def build_forecast_response(ds, lat, lon):
     try:
-        subset = ds.sel(lat=lat, lon=lon, method="nearest")
-        # time_values からの直接計算をやめ、h を使う形に修正
+        subset = ds.sel(
+            lat=lat,
+            lon=lon,
+            method="nearest"
+        )
+
+        if "depth" in subset.dims:
+            subset = subset.isel(depth=0)
+
+        # UとVそれぞれの時間座標を取得
+        times_u = np.asarray(subset["time"].values)
+        times_v = np.asarray(subset["time1"].values)
+
+        # 時刻が一致していることを確認
+        if not np.allclose(times_u, times_v, rtol=0, atol=1e-6):
+            return {
+                "status": "error",
+                "message": "HYCOM time and time1 do not match",
+                "data": []
+            }
+
+        # timeの基準日時を取得
+        units = subset["time"].attrs["units"]
+        origin_text = units.split("since", 1)[1].strip()
+        origin_text = origin_text.replace(" UTC", "")
+
+        base_time = datetime.fromisoformat(
+            origin_text.replace(" ", "T")
+        )
+
+        # 現在時刻以降の最初の予報ステップ
+        now = datetime.utcnow()
+        elapsed_hours = (
+            now - base_time
+        ).total_seconds() / 3600
+
+        start = int(
+            np.searchsorted(times_u, elapsed_hours)
+        )
+
+        if start >= len(times_u):
+            return {
+                "status": "success",
+                "data": []
+            }
+
+        # UとVをそれぞれ正しい時間次元で取得
+        u_vals = subset["water_u"].isel(
+            time=slice(start, start + 48)
+        ).values
+
+        v_vals = subset["water_v"].isel(
+            time1=slice(start, start + 48)
+        ).values
+
+        forecast_times = times_u[start:start + 48]
+
         results = []
-        
-        max_time = min(48, subset.sizes["time"])
-        base_time = datetime.utcnow()
-        
-        for h in range(max_time):
-            try:
-                data = subset.isel(time=h)
 
-                if "depth" in data.dims:
-                    data = data.isel(depth=0)
+        count = min(
+            48,
+            len(u_vals),
+            len(v_vals),
+            len(forecast_times)
+        )
 
-                u = float(data["water_u"].values)
-                v = float(data["water_v"].values)
+        for h in range(count):
 
-                if np.isnan(u) or np.isnan(v):
-                    continue
+            u = float(u_vals[h])
+            v = float(v_vals[h])
 
-                speed = np.sqrt(u**2 + v**2) * 1.94384
-                direction = (np.degrees(np.arctan2(v, u)) + 360) % 360
-
-                # ★修正: HYCOMのシリアル値ではなく、インデックス h (0〜47) をそのまま時間に使う
-                results.append({
-                    "hour_offset": float(h * 3),
-                    "estimated_time": (base_time + timedelta(hours=h * 3)
-                    ).isoformat(),
-                    "speed": round(speed, 2),
-                    "direction": round(direction, 1)
-                })
-            except Exception:
+            if np.isnan(u) or np.isnan(v):
                 continue
 
-        return {"status": "success", "data": results}
+            speed = np.sqrt(u**2 + v**2) * 1.94384
+
+            direction = (
+                np.degrees(np.arctan2(v, u)) + 360
+            ) % 360
+
+            estimated_time = (
+                base_time +
+                timedelta(hours=float(forecast_times[h]))
+            )
+
+            results.append({
+                "hour_offset": float(h * 3),
+                "estimated_time": estimated_time.isoformat(),
+                "speed": round(speed, 2),
+                "direction": round(direction, 1)
+            })
+
+        return {
+            "status": "success",
+            "data": results
+        }
+
     except Exception as e:
-        return {"status": "error", "message": str(e), "data": []}
+
+        print(
+            f"HYCOM FORECAST ERROR: {e}",
+            flush=True
+        )
+
+        return {
+            "status": "error",
+            "message": str(e),
+            "data": []
+        }
 
 # =========================================================
 # UMISHIRU
