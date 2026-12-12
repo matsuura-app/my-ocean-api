@@ -651,7 +651,7 @@ def startup():
         target=build_daily_umishiru,
         daemon=True
     ).start(
-    print(
+    print()
         "Startup complete",
         flush=True
     )
