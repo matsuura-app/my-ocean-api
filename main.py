@@ -56,6 +56,7 @@ DATA_URL = (
     "FMRC_ESPC-D-V02_uv3z_best.ncd"
 )
 hycom_ready = False
+hycom_running = False
 # =========================================================
 # HYCOM CURRENT
 # =========================================================
@@ -191,7 +192,7 @@ def build_forecast_response(ds, lat, lon):
             if np.isnan(u) or np.isnan(v):
                 continue
 
-            speed = np.sqrt(u**2 + v**2) * 1.94384
+            speed = np.sqrt(u**2 + v**2)
 
             direction = (
                 np.degrees(np.arctan2(v, u)) + 360
@@ -558,6 +559,32 @@ def execute_hycom_batch():
     )
 
     return success_count
+@app.get("/refresh_hycom")
+def refresh_hycom(key: str = Query("")):
+    global hycom_running
+
+    refresh_key = os.getenv("REFRESH_KEY", "")
+
+    if not refresh_key or key != refresh_key:
+        return {"status": "error", "message": "invalid key"}
+
+    with lock:
+        if hycom_running:
+            return {"status": "already_running"}
+        hycom_running = True
+
+    def run():
+        global hycom_running
+        try:
+            execute_hycom_batch()
+        finally:
+            with lock:
+                hycom_running = False
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"status": "started"}
+
+
 @app.get("/routes")
 def routes():
 
