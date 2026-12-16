@@ -148,12 +148,26 @@ def build_forecast_response(ds, lat, lon):
             origin_text.replace(" ", "T")
         )
 
-        # 現在時刻以降の最初の予報ステップ
-        now = datetime.utcnow()
+        # 日本時間の当日0:00 = UTC前日15:00
+        today_start_jst = datetime.now(JST).replace(
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+        )
+
+        today_start_utc = (
+            today_start_jst
+            .astimezone(timezone.utc)
+            .replace(tzinfo=None)
+        )
+
+        # HYCOMの基準日時から開始時刻までの経過時間
         elapsed_hours = (
-            now - base_time
+            today_start_utc - base_time
         ).total_seconds() / 3600
 
+        # 当日0:00以降の最初の予報ステップ
         start = int(
             np.searchsorted(times_u, elapsed_hours)
         )
@@ -164,21 +178,21 @@ def build_forecast_response(ds, lat, lon):
                 "data": []
             }
 
-        # UとVをそれぞれ正しい時間次元で取得
+        # UとVをそれぞれ正しい時間次元で最大56ステップ取得
         u_vals = subset["water_u"].isel(
-            time=slice(start, start + 48)
+            time=slice(start, start + 56)
         ).values
 
         v_vals = subset["water_v"].isel(
-            time1=slice(start, start + 48)
+            time1=slice(start, start + 56)
         ).values
 
-        forecast_times = times_u[start:start + 48]
+        forecast_times = times_u[start:start + 56]
 
         results = []
 
         count = min(
-            48,
+            56,
             len(u_vals),
             len(v_vals),
             len(forecast_times)
@@ -192,10 +206,12 @@ def build_forecast_response(ds, lat, lon):
             if np.isnan(u) or np.isnan(v):
                 continue
 
+            # 速度はm/sのまま返す
             speed = np.sqrt(u**2 + v**2)
 
+            # 北を0度、時計回りの流向
             direction = (
-                np.degrees(np.arctan2(v, u)) + 360
+                np.degrees(np.arctan2(u, v)) + 360
             ) % 360
 
             estimated_time = (
