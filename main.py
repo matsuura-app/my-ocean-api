@@ -142,7 +142,7 @@ def build_forecast_response(ds, lat, lon):
         # timeの基準日時を取得
         units = subset["time"].attrs["units"]
         origin_text = units.split("since", 1)[1].strip()
-        origin_text = origin_text.replace(" UTC", "")
+        origin_text = origin_text.replace(" UTC", "").replace("Z", "")
 
         base_time = datetime.fromisoformat(
             origin_text.replace(" ", "T")
